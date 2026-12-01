@@ -38,12 +38,13 @@ The project's product scope is broader than the code currently published here.
 
 | Component | Role in Nous | Current availability |
 | --- | --- | --- |
-| Emotion and risk monitoring | Model-state or reader-based signals for supported models and interactions | Research and development prototypes; not included in this public snapshot |
+| Emotion and risk monitoring | Model-state or reader-based signals for supported models and interactions | Research and development prototypes; serving runtime not included in this public snapshot |
+| Representation anomaly & risk evaluation | One-class activation detectors, few-shot Fisher directions, and supervised linear probes with pre-registered Qwen3-4B benchmarks (consolidated from `nous-anomaly`) | Included under [`anomaly/`](anomaly/); research prototype with synthetic & summary evaluation fixtures |
 | Agent protection | Safety hooks, policy decisions, sensitive-data handling, and human approval paths | Development prototypes; full runtime and dependencies not included here |
 | Readable interfaces | Risk annotations, HUD views, and monitoring consoles | Development prototypes; not included here |
 | Trajectory and training-data tools | Optional collection, review, audit, and JSONL export | Included under [`colleague/`](colleague/); component version **`0.1.0a9`**, developer alpha |
 
-**The current checkout provides the trajectory component.** It does not install the full monitoring engine, protection runtime, or HUD. Private research, patent materials, model weights, and real user datasets remain outside this public distribution. The trajectory component's version and test results do not describe a stable release of the complete safety product.
+**The current checkout provides the trajectory component (`colleague/`) and the representation-anomaly evaluation library (`anomaly/`).** It does not install the full monitoring engine, protection runtime, or HUD. Private research, patent materials, model weights, and real user datasets remain outside this public distribution. Component versions and benchmark results do not describe a stable release of the complete safety product.
 
 ## Supporting feature: trajectories and training JSONL
 
