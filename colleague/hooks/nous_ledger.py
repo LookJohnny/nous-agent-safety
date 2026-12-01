@@ -264,7 +264,11 @@ try:                                       # the shared Nous UI tokens (design/t
     import nous_tokens as _tok
     _ROOT = _tok.ROOT_CSS
 except ImportError:
-    _ROOT = ""
+    _ROOT = """:root{--bg:#030604;--bg2:#070c09;--line:rgba(80,200,120,.12);--line2:rgba(80,200,120,.24);--rule:rgba(80,200,120,.06);
+--dim:#86a58f;--mid:#a0bdaa;--ink:#c6dcd0;--hi:#dcf5e3;--cy:#33cf6a;--amb:#e09a3c;--red:#ff5a4a;
+--mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace;--wide:"Michroma","Eurostile",var(--mono);
+--sans:"Inter",-apple-system,"Segoe UI","PingFang SC","Hiragino Sans","Microsoft YaHei",sans-serif}
+"""
 STYLE = _ROOT + """:root{--cyb:rgba(51,207,106,.45);--ambb:rgba(224,154,60,.5);--redb:rgba(255,90,74,.55)}
 *{box-sizing:border-box;margin:0}
 html,body{background:var(--bg);color:var(--ink);font:14px/1.6 var(--sans);-webkit-font-smoothing:antialiased}

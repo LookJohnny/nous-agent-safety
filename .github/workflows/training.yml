@@ -1,4 +1,4 @@
-name: Nous local trajectory checks
+name: Nous local trajectory and anomaly checks
 on:
   push:
   pull_request:
@@ -34,3 +34,19 @@ jobs:
             ${{ runner.temp }}/nous-public-artifacts/
           retention-days: 7
           if-no-files-found: warn
+
+  anomaly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install lightweight anomaly test dependencies
+        run: pip install --no-cache-dir numpy scikit-learn scipy pytest
+      - name: Run representation anomaly detector and evaluation tests
+        working-directory: anomaly
+        run: pytest -q tests
