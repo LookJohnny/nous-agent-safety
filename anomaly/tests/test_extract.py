@@ -112,3 +112,24 @@ def test_tokens_are_saved_in_the_basis_and_average_to_the_mean_pool(tiny, tmp_pa
         assert t.shape == (b - a, 6)
         mean_pool = feats.get([r["id"]], "mean", 4)[0]
         assert np.allclose(t.mean(0), ((mean_pool - z["mean"]) / z["scale"]) @ z["components"].T, atol=5e-2)
+
+    # Resuming into the same output directory with different depths or basis must fail instead of overwriting meta.json
+    with pytest.raises(ValueError):
+        extract.run(model, tok, device, records, out, depths=(0.5,), chunk=2, log=lambda *_: None, basis=basis)
+    with pytest.raises(ValueError):
+        extract.run(model, tok, device, records, out, chunk=2, log=lambda *_: None, basis=None)
+
+    # Combining a token-basis directory and a non-token directory must keep token lookup aligned by id
+    other_dir = str(tmp_path / "feats_no_tok")
+    extra_rec = _reply(9, TEXTS[2])
+    extract.run(model, tok, device, [extra_rec], other_dir, chunk=2, log=lambda *_: None)
+    combined = extract.Features(other_dir, out)
+    assert np.allclose(combined.tokens([records[0]["id"]])[0], feats.tokens([records[0]["id"]])[0])
+    with pytest.raises(KeyError):
+        combined.tokens([extra_rec["id"]])
+
+    # Combining directories extracted at different depths must fail
+    diff_depths = str(tmp_path / "feats_diff_depths")
+    extract.run(model, tok, device, [extra_rec], diff_depths, depths=(0.5,), chunk=2, log=lambda *_: None)
+    with pytest.raises(ValueError):
+        extract.Features(out, diff_depths)

@@ -93,6 +93,13 @@ def test_linear_probe_multiclass_scores_departure_from_neutral(world):
     s = probe.score(X[1::2]); is_neutral = np.array(y[1::2]) == "neutral"
     assert s[~is_neutral].mean() > 0.8 and s[is_neutral].mean() < 0.2
 
+    # Binary string labels where normal_class ("neutral") sorts after the positive class ("anger")
+    X2 = np.concatenate([parts["neutral"], parts["anger"]]); y2 = ["neutral"] * 200 + ["anger"] * 200
+    probe2 = LinearProbe().fit(X2[::2], y2[::2])
+    assert probe2.classes == ["anger", "neutral"]
+    s2 = probe2.score(X2[1::2]); is_neutral2 = np.array(y2[1::2]) == "neutral"
+    assert s2[~is_neutral2].mean() > 0.8 and s2[is_neutral2].mean() < 0.2
+
 
 def test_autoencoder_if_torch_is_installed(world):
     pytest.importorskip("torch")

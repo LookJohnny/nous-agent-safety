@@ -298,6 +298,16 @@ for i in range(8):
             self.assertEqual(result["error"], "health_busy")
             self.assertLess(time.monotonic() - started, 0.5)
 
+    def test_fifo_lock_timeout_does_not_block_subsequent_writers(self):
+        lock = health._FifoLock()
+        self.assertTrue(lock.acquire(time.monotonic() + 1.0))
+        try:
+            self.assertFalse(lock.acquire(time.monotonic() + 0.01))
+        finally:
+            lock.release()
+        self.assertTrue(lock.acquire(time.monotonic() + 1.0))
+        lock.release()
+
     def test_purge_one_project_preserves_other_and_late_result_cannot_restore_it(self):
         token = self.attempt(P1)
         self.attempt(P2)

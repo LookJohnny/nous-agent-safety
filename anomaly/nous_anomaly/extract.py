@@ -97,8 +97,17 @@ def run(model, tok, device, records, out_dir, *, depths=DEPTHS, shard=(0, 1), ch
     meta = dict(model=getattr(model.config, "_name_or_path", ""), n_layers=model.config.num_hidden_layers,
                 layers=layers, depths=list(depths), pools=list(POOLS), early=EARLY,
                 token_layer=None if basis is None else basis[0])
-    with open(os.path.join(out_dir, "meta.json"), "w") as f:
-        json.dump(meta, f)
+    meta_path = os.path.join(out_dir, "meta.json")
+    if os.path.exists(meta_path):
+        with open(meta_path) as f:
+            old = json.load(f)
+        if any(old.get(k) != meta[k] for k in ("layers", "pools", "early", "token_layer")):
+            raise ValueError(f"{meta_path} was written with other settings; use a new --out directory")
+    else:
+        tmp_meta = f"{meta_path}.{os.getpid()}.tmp"
+        with open(tmp_meta, "w") as f:
+            json.dump(meta, f)
+        os.replace(tmp_meta, meta_path)
     mine = [r for i, r in enumerate(records) if i % shard[1] == shard[0]]
     t0 = time.time(); failed = []
     for c in range(0, len(mine), chunk):
@@ -132,14 +141,29 @@ class Features:
         """One or more feature directories of the same model (later ones add records, e.g. a sealed test set)."""
         with open(os.path.join(out_dirs[0], "meta.json")) as f:
             self.meta = json.load(f)
-        ids, xs, self.tok = [], [], []
+        token_layer = self.meta.get("token_layer")
+        for d in out_dirs[1:]:
+            with open(os.path.join(d, "meta.json")) as f:
+                other = json.load(f)
+            if any(other.get(k) != self.meta.get(k) for k in ("layers", "pools", "early")):
+                raise ValueError(f"{d}/meta.json does not match {out_dirs[0]}/meta.json")
+            other_tok = other.get("token_layer")
+            if other_tok is not None and token_layer is not None and other_tok != token_layer:
+                raise ValueError(f"{d}/meta.json token_layer {other_tok} != {token_layer}")
+            if token_layer is None and other_tok is not None:
+                token_layer = other_tok
+                self.meta = dict(self.meta, token_layer=token_layer)
+        ids, xs, self.tok = [], [], {}
         for path in sorted(p for d in out_dirs for p in glob.glob(os.path.join(d, "feats-*.npz"))):
             if path.endswith(".tmp.npz"):
                 continue
             z = np.load(path)
-            ids.extend(z["ids"].tolist()); xs.append(z["x"])
+            chunk_ids = z["ids"].tolist()
+            ids.extend(chunk_ids); xs.append(z["x"])
             if "tok" in z:
-                self.tok.extend(np.split(z["tok"], np.cumsum(z["tok_len"])[:-1]))
+                parts = np.split(z["tok"], np.cumsum(z["tok_len"])[:-1])
+                for rid, arr in zip(chunk_ids, parts):
+                    self.tok[rid] = arr
         self.x = np.concatenate(xs) if xs else np.zeros((0, len(POOLS), len(self.meta["layers"]), 0), np.float16)
         self.index = {i: n for n, i in enumerate(ids)}
         self.layers = self.meta["layers"]
@@ -154,7 +178,10 @@ class Features:
 
     def tokens(self, ids):
         """-> one float64 [tokens, k] array per id: the target tokens in token-basis coordinates."""
-        return [self.tok[self.index[i]].astype(np.float64) for i in ids]
+        missing = [i for i in ids if i not in self.tok]
+        if missing:
+            raise KeyError(f"no token features for {len(missing)} record(s), e.g. {missing[0]}")
+        return [self.tok[i].astype(np.float64) for i in ids]
 
 
 def main(argv=None):

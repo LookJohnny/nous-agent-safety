@@ -99,9 +99,17 @@ def load_syco(repo):
 LOADERS = {"c1": load_c1, "c2": load_c2, "emo": load_emotion, "syco": load_syco}
 
 
-def load_repo(repo, sources=None):
+def _research_root(repo):
     repo = os.path.expanduser(repo)
-    records = [r for name in (sources or LOADERS) for r in LOADERS[name](repo)]
+    nested = os.path.join(repo, "research")
+    if not os.path.isdir(os.path.join(repo, "2026-09-28")) and os.path.isdir(os.path.join(nested, "2026-09-28")):
+        return nested
+    return repo
+
+
+def load_repo(repo, sources=None):
+    root = _research_root(repo)
+    records = [r for name in (sources or LOADERS) for r in LOADERS[name](root)]
     validate(records)
     return records
 

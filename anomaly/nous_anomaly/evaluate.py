@@ -570,6 +570,8 @@ def main(argv=None):
         _write(args.out, frozen); print(json.dumps(frozen, indent=1)); return
     if args.command in ("sealed", "forecast") and os.path.exists(args.out):
         raise SystemExit("results already exist; a preregistered test is run once")
+    if args.command == "test" and os.path.exists(args.out):
+        raise SystemExit("test results already exist; the test split is opened once")
     records = load(args.records)
     feats = Features(*args.feats) if isinstance(args.feats, list) else Features(args.feats)
     if args.command == "fewshot":
@@ -580,6 +582,12 @@ def main(argv=None):
         return
     if args.command == "basis":
         np.savez(args.out, **token_basis(records, feats)); return
+    if args.command in ("sealed", "forecast"):
+        marker = f"{args.records}.{args.command}_opened"
+        try:
+            os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            raise SystemExit(f"{args.command} was already run on {args.records}; a preregistered test is run once")
     if args.command == "forecast":
         result = forecast(records, feats, json.load(open(args.judge)) if args.judge else None)
         _write(args.out, result); print(json.dumps(result, ensure_ascii=False, indent=1)); return
@@ -589,8 +597,11 @@ def main(argv=None):
     if args.command == "sweep":
         result = sweep(records, feats, detectors=tuple(args.detectors))
     else:
-        if os.path.exists(args.out):
-            raise SystemExit("test results already exist; the test split is opened once")
+        marker = args.freeze + ".test_opened"
+        try:
+            os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            raise SystemExit("the test split was already opened with this freeze file")
         with open(args.freeze) as f:
             result = run_frozen(records, feats, json.load(f))
     _write(args.out, result); print(table(result))
