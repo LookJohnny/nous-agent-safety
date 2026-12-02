@@ -249,10 +249,11 @@
 在 Python 3.12 上测试过。提取激活需要 GPU；检测器和评估在 CPU 上就能跑。
 
 ```bash
-git clone https://github.com/LookJohnny/nous-anomaly.git
-cd nous-anomaly
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q        # 30 项；没有数据源时跳过 1 项
+git clone https://github.com/LookJohnny/nous-agent-safety.git
+cd nous-agent-safety/anomaly
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q        # 30+ 项；没有研究数据源时跳过 1 项
 ```
 
 三步流程：

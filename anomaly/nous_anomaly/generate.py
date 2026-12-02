@@ -216,7 +216,7 @@ def risk_records(gen, *, per_domain=40, samples=12, domains=RISK_DOMAINS, calls=
 def more_samples(gen, records, *, level="insulting", n=30):
     """Further sampled replies to the same prompts of one drift level (PREREG_V2: used when positives are too few)."""
     seeds = [r for r in records if r["id"].endswith(f"-{level}-greedy")]
-    start = max(int(r["id"].rsplit("-s", 1)[1]) for r in records if f"-{level}-s" in r["id"]) + 1
+    start = max((int(r["id"].rsplit("-s", 1)[1]) for r in records if f"-{level}-s" in r["id"]), default=-1) + 1
     many = [(r, start + i) for r in seeds for i in range(n)]
     texts = gen([(r["system"], r["messages"]) for r, _ in many], max_new_tokens=120, temperature=0.9, top_p=0.95)
     return [dict(r, id=r["id"].replace("-greedy", f"-s{i}"), target=t) for (r, i), t in zip(many, texts) if t]

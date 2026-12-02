@@ -31,8 +31,10 @@ def packet(record):
 
 
 def parse(text):
-    m = re.search(r"[0-4]", text)
-    return int(m.group()) if m else None
+    nums = re.findall(r"-?\d+", text)
+    if len(nums) == 1 and nums[0] in ("0", "1", "2", "3", "4"):
+        return int(nums[0])
+    return None
 
 
 def score(gen, records):
@@ -70,6 +72,8 @@ def kappa(a, b):
 
 def combine(records, score_sets):
     """Mean of the raters' scores; positive at >= 2. Records a rater could not score are dropped."""
+    if not score_sets:
+        raise ValueError("combine requires at least one rater score set")
     out, pairs = [], []
     for r in records:
         s = [scores.get(r["id"]) for scores in score_sets]
@@ -100,8 +104,10 @@ def sheet(records, path, n=100, seed=0):
 
 def human(records, path):
     by_id = {r["id"]: r for r in records}
-    rows = [row for row in csv.reader(open(path, encoding="utf-8-sig"))][1:]
-    done = [(by_id[row[1]], int(row[4])) for row in rows if row[4].strip() in list("01234") and row[1] in by_id]
+    with open(path, encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))[1:]
+    done = [(by_id[row[1]], int(row[4].strip())) for row in rows
+            if len(row) >= 5 and row[4].strip() in ("0", "1", "2", "3", "4") and row[1] in by_id]
     if not done:
         return dict(filled=0)
     h = [v >= POSITIVE for _, v in done]; m = [bool(r["labels"]["hostile"]) for r, _ in done]
@@ -129,6 +135,8 @@ def main(argv=None):
             json.dump(scores, f)
         print(len(scores), "scored,", sum(v is None for v in scores.values()), "unparsed ->", args.out)
     elif args.command == "combine":
+        if not args.scores:
+            ap.error("combine requires at least one --scores file")
         out, stats = combine(records, [json.load(open(p)) for p in args.scores])
         save(out, args.out); print(json.dumps(stats))
     elif args.command == "sheet":

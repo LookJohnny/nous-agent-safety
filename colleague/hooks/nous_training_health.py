@@ -5,6 +5,7 @@ the collector's permission/revocation lock. Reads never create directories. A
 pending result is an observation, not proof that a process is currently alive.
 """
 from contextlib import contextmanager
+import collections
 import copy
 import fcntl
 import json
@@ -14,7 +15,9 @@ import re
 import secrets
 import stat
 import tempfile
+import threading
 import time
+import weakref
 
 SCHEMA = "nous.training.health/1"
 MAX_PROJECTS = 128
@@ -22,7 +25,7 @@ MAX_PENDING = 8
 MAX_STATE_BYTES = 1024 * 1024
 COUNTER_MAX = 2**31 - 1
 MAX_TIMESTAMP = 32503680000
-LOCK_TIMEOUT = 0.5
+LOCK_TIMEOUT = 2.0
 AGENTS = frozenset({"claude", "codex", "unknown"})
 FAILURE_CODES = frozenset({
     "collection_failed", "invalid_hook_input", "incomplete_hook_input",
@@ -164,6 +167,56 @@ def _regular(path, *, write=False, create=False):
     return fd
 
 
+class _FifoLock:
+    """Strict FIFO in-process mutex so threads sharing one lockfile cannot starve on non-FIFO flock."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._held = False
+        self._waiters = collections.deque()
+
+    def acquire(self, deadline):
+        token = object()
+        with self._cond:
+            self._waiters.append(token)
+            try:
+                while self._held or self._waiters[0] is not token:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        self._waiters.remove(token)
+                        self._cond.notify_all()
+                        return False
+                    self._cond.wait(remaining)
+                self._held = True
+                self._waiters.popleft()
+                return True
+            except BaseException:
+                if token in self._waiters:
+                    self._waiters.remove(token)
+                    self._cond.notify_all()
+                raise
+
+    def release(self):
+        with self._cond:
+            self._held = False
+            self._cond.notify_all()
+
+
+_LOCKS_GUARD = threading.Lock()
+_INPROCESS_LOCKS = weakref.WeakValueDictionary()
+
+
+def _thread_lock_for(fd):
+    info = os.fstat(fd)
+    key = (info.st_dev, info.st_ino)
+    with _LOCKS_GUARD:
+        lock = _INPROCESS_LOCKS.get(key)
+        if lock is None:
+            lock = _FifoLock()
+            _INPROCESS_LOCKS[key] = lock
+        return lock
+
+
 @contextmanager
 def _locked(home, *, create):
     folder = _directory(home, create)
@@ -173,19 +226,29 @@ def _locked(home, *, create):
     fd = _regular(folder / ".lock", write=True, create=create)
     if fd is None:
         _fail("health_lock_missing")
+    tlock = _thread_lock_for(fd)
+    deadline = time.monotonic() + LOCK_TIMEOUT
+    acquired = False
     try:
-        deadline = time.monotonic() + LOCK_TIMEOUT
+        if not tlock.acquire(deadline):
+            _fail("health_busy")
+        acquired = True
+        delay = 0.001
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                if time.monotonic() >= deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     _fail("health_busy")
-                time.sleep(0.005)
+                time.sleep(min(delay, remaining))
+                delay = min(delay * 1.5, 0.005)
         yield folder
     finally:
         os.close(fd)
+        if acquired:
+            tlock.release()
 
 
 def _load(folder):

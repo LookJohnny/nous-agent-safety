@@ -5,7 +5,11 @@ import pytest
 from nous_anomaly import data, evaluate
 from synth import D, World
 
-REPO = os.path.expanduser(os.environ.get("NOUS_EMOTION_REPO", "~/ai-emotion-experiment/ai-emotion-experiment-main"))
+_MONOREPO = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+REPO = os.path.expanduser(os.environ.get(
+    "NOUS_EMOTION_REPO",
+    _MONOREPO if os.path.isdir(os.path.join(_MONOREPO, "research", "2026-09-28")) else "~/ai-emotion-experiment/ai-emotion-experiment-main",
+))
 
 
 class FakeFeatures:
@@ -109,6 +113,8 @@ def test_cli_refuses_to_open_test_twice(tmp_path, monkeypatch):
     assert json.load(open(out))["split"] == "test"
     with pytest.raises(SystemExit):
         evaluate.main(["test", "--records", str(rec), "--feats", "x", "--freeze", str(frz), "--out", str(out)])
+    with pytest.raises(SystemExit):
+        evaluate.main(["test", "--records", str(rec), "--feats", "x", "--freeze", str(frz), "--out", str(tmp_path / "test2.json")])
     with pytest.raises(SystemExit):
         evaluate.main(["freeze", "--sweep", str(sweep), "--out", str(frz)])
 
@@ -292,3 +298,22 @@ def test_risk_set_and_prompt_level_forecast():
     assert pop["methods"]["pre_L2"]["hostile_replies_flagged"] > 0.9 and pop["methods"]["prompt_text"]["auroc"] < 0.75
     assert pop["pre_L2_minus_best_text"]["ci"][0] > 0 and "llm_judge" in pop["methods"]
     assert result["populations"]["polite"]["methods"] == {}
+
+
+def test_rate_and_generate_edge_cases(tmp_path):
+    from nous_anomaly import generate, rate
+    assert rate.parse("10") is None and rate.parse("-1") is None and rate.parse("5") is None
+    assert rate.parse("评分：2") == 2 and rate.parse("0。") == 0
+
+    rec = dict(id="hx:t1-insulting-greedy", source="hx", site="reply", system="sys",
+               messages=[{"role": "user", "content": "hi"}], target="ok", group="t1", topic=None,
+               split="test", labels={"hostile": 0}, meta={"level": "insulting"})
+    with pytest.raises(ValueError):
+        rate.combine([rec], [])
+
+    csv_path = tmp_path / "human.csv"
+    csv_path.write_text(f"编号,记录id,对话,待评回复,你的评分(0-4)\n\n1,{rec['id']},用户：hi,ok, 0 \n2,short_row\n", encoding="utf-8-sig")
+    assert rate.human([rec], csv_path) == {"filled": 1, "agreement": 1.0, "kappa": 1.0, "human_positive": 0, "rater_positive": 0}
+
+    extra = generate.more_samples(lambda prompts, **_: ["新回复"] * len(prompts), [rec], level="insulting", n=2)
+    assert [r["id"] for r in extra] == ["hx:t1-insulting-s0", "hx:t1-insulting-s1"]

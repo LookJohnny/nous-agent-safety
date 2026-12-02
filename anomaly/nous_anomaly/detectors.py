@@ -227,9 +227,11 @@ class LinearProbe:
 
     def score(self, X):
         proba = self.predict_proba(X)
+        if self.normal_class in self.classes:
+            return 1.0 - proba[:, self.classes.index(self.normal_class)]
         if len(self.classes) == 2:
             return proba[:, 1]
-        return 1.0 - proba[:, self.classes.index(self.normal_class)]
+        raise ValueError(f"normal_class {self.normal_class!r} not in classes {self.classes!r}")
 
     def direction(self):
         """Probe weights in the raw activation space, one row per class (one row for a binary probe)."""
